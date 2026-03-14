@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>WhatsApp Pro | Fixed</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --wa-green: #25d366;
+            --wa-dark: #0b141a;
+            --wa-panel: #111b21;
+            --glass: rgba(255, 255, 255, 0.08);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { background: var(--wa-dark); height: 100vh; display: flex; justify-content: center; color: white; overflow: hidden; }
+
+        .app-container { width: 100%; height: 100%; max-width: 450px; background: #000; position: relative; overflow: hidden; }
+
+        /* --- SIDEBAR --- */
+        #sidebar {
+            position: absolute; top: 0; left: -100%; width: 80%; height: 100%;
+            background: var(--wa-panel); z-index: 2000; transition: 0.3s ease;
+            padding: 30px; border-right: 1px solid var(--glass);
+        }
+        #sidebar.active { left: 0; }
+        .side-profile { text-align: center; background: var(--glass); padding: 20px; border-radius: 20px; margin-bottom: 20px; }
+
+        /* --- SCENES --- */
+        .scene { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--wa-dark); }
+        .scene.active { display: flex; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* --- CHAT AREA --- */
+        .header { padding: 15px; background: var(--wa-panel); display: flex; align-items: center; justify-content: space-between; }
+        .chat-area { flex: 1; overflow-y: auto; padding: 15px; background: #0b141a url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); display: flex; flex-direction: column; gap: 8px; }
+        .bubble { padding: 8px 12px; border-radius: 12px; max-width: 80%; font-size: 14px; position: relative; line-height: 1.4; }
+        .sent { align-self: flex-end; background: #005c4b; }
+        .recv { align-self: flex-start; background: #202c33; }
+
+        /* --- OVERLAYS --- */
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.95); z-index: 5000; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+        .overlay.active { display: flex; }
+
+        .btn-wa { background: var(--wa-green); border: none; padding: 15px 30px; border-radius: 30px; color: #000; font-weight: bold; cursor: pointer; width: 100%; }
+        .input-wa { width: 100%; padding: 15px; background: #2a3942; border: none; border-radius: 12px; color: white; margin-bottom: 15px; outline: none; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+
+    <div id="perm-screen" class="overlay">
+        <i class="fas fa-shield-alt" style="font-size: 60px; color: var(--wa-green); margin-bottom: 20px;"></i>
+        <h2>System Permissions</h2>
+        <p style="opacity: 0.7; margin: 20px 0;">We need Camera & Microphone access for secure Pro-Calls.</p>
+        <button class="btn-wa" onclick="requestHardware()">GRANT ACCESS</button>
+        <p onclick="closeOverlay('perm-screen')" style="margin-top: 20px; color: #8696a0; cursor: pointer;">Skip</p>
+    </div>
+
+    <div id="call-screen" class="overlay">
+        <div id="call-av" style="font-size: 60px; width: 120px; height: 120px; border-radius: 50%; background: var(--glass); display: flex; align-items: center; justify-content: center;">👤</div>
+        <h2 id="call-type" style="margin-top: 20px;">Calling...</h2>
+        <button onclick="closeOverlay('call-screen')" style="margin-top: 40px; width: 70px; height: 70px; border-radius: 50%; background: #ea0038; border: none; color: white; font-size: 25px;"><i class="fas fa-phone-slash"></i></button>
+    </div>
+
+    <div id="sidebar">
+        <div class="side-profile">
+            <div id="side-emoji" style="font-size: 50px;">👤</div>
+            <h3 id="side-name">GUEST</h3>
+            <div style="background: rgba(37,211,102,0.1); padding: 5px; border-radius: 10px; margin-top: 10px; color: var(--wa-green);">
+                ID: <span id="my-code">------</span>
+            </div>
+        </div>
+        <div style="margin-top: 30px;">
+            <p style="color: #8696a0; font-size: 12px; margin-bottom: 10px;">ADD NEW FRIEND</p>
+            <input type="number" id="friend-id" placeholder="6-digit room code" class="input-wa">
+            <button class="btn-wa" onclick="toggleSidebar()">LINK DEVICE</button>
+        </div>
+        <button onclick="toggleSidebar()" style="position: absolute; bottom: 20px; width: 85%; background: transparent; border: 1px solid var(--glass); color: white; padding: 10px; border-radius: 10px;">Back</button>
+    </div>
+
+    <div id="sc-login" class="scene active" style="justify-content: center; align-items: center; padding: 30px;">
+        <i class="fab fa-whatsapp" style="font-size: 70px; color: var(--wa-green); margin-bottom: 15px;"></i>
+        <h1 style="margin-bottom: 40px;">WhatsApp <span style="color: var(--wa-green);">Pro</span></h1>
+        <input type="text" id="in-name" class="input-wa" placeholder="Your Name">
+        <input type="text" id="in-emoji" class="input-wa" placeholder="Emoji 😃">
+        <button class="btn-wa" onclick="initApp()">INITIALIZE</button>
+    </div>
+
+    <div id="sc-chat" class="scene">
+        <div class="header">
+            <i class="fas fa-bars" onclick="toggleSidebar()" style="color: #8696a0;"></i>
+            <div style="flex: 1; margin-left: 20px;">
+                <h4 id="chat-title">WhatsApp Pro</h4>
+                <small style="color: var(--wa-green);">Active System</small>
+            </div>
+            <div style="display: flex; gap: 20px; color: var(--wa-green);">
+                <i class="fas fa-phone" onclick="triggerCall('Voice')"></i>
+                <i class="fas fa-video" onclick="triggerCall('Video')"></i>
+            </div>
+        </div>
+        <div class="chat-area" id="msg-box"></div>
+        <div style="padding: 10px; background: var(--wa-panel); display: flex; gap: 10px;">
+            <input type="text" id="msg-input" class="input-wa" placeholder="Message" style="margin-bottom: 0; border-radius: 25px;">
+            <button onclick="sendMsg()" style="width: 50px; height: 50px; background: var(--wa-green); border-radius: 50%; border: none;"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // FIXED FIREBASE CONFIG WITH CORRECT URL
+    const firebaseConfig = {
+      apiKey: "AIzaSyAsgCEoba8qt8P11PfFRGpu8g-Jc1IYlq8",
+      authDomain: "ashai-babb4.firebaseapp.com",
+      databaseURL: "https://ashai-babb4-default-rtdb.firebaseio.com/", // ADDED THIS LINE
+      projectId: "ashai-babb4",
+      storageBucket: "ashai-babb4.firebasestorage.app",
+      messagingSenderId: "398351884695",
+      appId: "1:398351884695:web:8cff6e73f89990f3e024d2"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let uName = "", uEmoji = "", uCode = "";
+
+    function initApp() {
+        uName = document.getElementById('in-name').value;
+        uEmoji = document.getElementById('in-emoji').value || "👤";
+        if(!uName) return alert("Please enter name");
+
+        uCode = Math.floor(100000 + Math.random() * 900000);
+        document.getElementById('side-name').innerText = uName;
+        document.getElementById('side-emoji').innerText = uEmoji;
+        document.getElementById('my-code').innerText = uCode;
+        
+        showScene('sc-chat');
+        startListener();
+    }
+
+    function showScene(id) {
+        document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function toggleSidebar() {
+        document.getElementById('sidebar').classList.toggle('active');
+    }
+
+    function startListener() {
+        db.ref('pro_messages').on('child_added', snap => {
+            const data = snap.val();
+            const isMe = data.sender === uName;
+            const box = document.getElementById('msg-box');
+            box.innerHTML += `<div class="bubble ${isMe ? 'sent' : 'recv'}">
+                <small style="font-size: 10px; color: var(--wa-green)">${data.sender}</small><br>${data.text}
+            </div>`;
+            box.scrollTop = box.scrollHeight;
+        });
+    }
+
+    function sendMsg() {
+        const inp = document.getElementById('msg-input');
+        if(!inp.value) return;
+        db.ref('pro_messages').push({ sender: uName, text: inp.value });
+        inp.value = "";
+    }
+
+    // --- CALL & HARDWARE SAFETY ---
+    function triggerCall(type) {
+        window.tempType = type;
+        document.getElementById('perm-screen').classList.add('active');
+    }
+
+    function requestHardware() {
+        // Safe check for navigator.mediaDevices
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+            .then(() => {
+                document.getElementById('perm-screen').classList.remove('active');
+                document.getElementById('call-type').innerText = window.tempType + " Calling...";
+                document.getElementById('call-av').innerText = uEmoji;
+                document.getElementById('call-screen').classList.add('active');
+            })
+            .catch((e) => {
+                console.error(e);
+                alert("Permission Error: Hardware access denied.");
+                document.getElementById('perm-screen').classList.remove('active');
+            });
+        } else {
+            alert("Error: Your browser does not support calling features (Insecure Connection).");
+            document.getElementById('perm-screen').classList.remove('active');
+        }
+    }
+
+    function closeOverlay(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+</script>
+</body>
+</html>
